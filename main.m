@@ -31,8 +31,10 @@ static NSString *RateText(double bytesPerSecond) {
     double value = MAX(0.0, bytesPerSecond);
     if (value >= 1e9) return [NSString stringWithFormat:@"%.1f GB/s", value / 1e9];
     if (value >= 1e6) return [NSString stringWithFormat:@"%.1f MB/s", value / 1e6];
-    if (value >= 1e3) return [NSString stringWithFormat:@"%.0f KB/s", value / 1e3];
-    return [NSString stringWithFormat:@"%.0f B/s", value];
+    // macOS background chatter sits at a few KB/s and would change the text
+    // (and force a costly status-item redraw) nearly every tick.
+    if (value < 1e4) return @"<10 KB/s";
+    return [NSString stringWithFormat:@"%.0f KB/s", value / 1e3];
 }
 
 @interface AppDelegate : NSObject <NSApplicationDelegate>
@@ -60,13 +62,31 @@ static NSString *RateText(double bytesPerSecond) {
     [menu addItem:quit];
     self.statusItem.menu = menu;
 
+    // Stop sampling while the displays are off; nobody can see the menu bar.
+    NSNotificationCenter *workspace = NSWorkspace.sharedWorkspace.notificationCenter;
+    [workspace addObserver:self selector:@selector(stopTimer)
+                      name:NSWorkspaceScreensDidSleepNotification object:nil];
+    [workspace addObserver:self selector:@selector(startTimer)
+                      name:NSWorkspaceScreensDidWakeNotification object:nil];
+
+    [self startTimer];
+}
+
+- (void)startTimer {
+    if (self.timer != nil) return;
+    self.previousTime = 0;  // discard the stale baseline from before the pause
     [self updateRate:nil];
-    self.timer = [NSTimer scheduledTimerWithTimeInterval:3.0
+    self.timer = [NSTimer scheduledTimerWithTimeInterval:2.0
                                                  target:self
                                                selector:@selector(updateRate:)
                                                userInfo:nil
                                                 repeats:YES];
-    self.timer.tolerance = 0.25;
+    self.timer.tolerance = 0.5;
+}
+
+- (void)stopTimer {
+    [self.timer invalidate];
+    self.timer = nil;
 }
 
 - (void)updateRate:(NSTimer *)timer {
@@ -80,9 +100,14 @@ static NSString *RateText(double bytesPerSecond) {
                 ? current.received - self.previous.received : 0;
             uint64_t sentDelta = current.sent >= self.previous.sent
                 ? current.sent - self.previous.sent : 0;
-            self.statusItem.button.title = [NSString stringWithFormat:@"↓ %@  ↑ %@",
+            NSString *title = [NSString stringWithFormat:@"↓ %@  ↑ %@",
                 RateText((double)receivedDelta / elapsed),
                 RateText((double)sentDelta / elapsed)];
+            // Setting the title re-renders the status item (the main CPU cost),
+            // so skip it when the text has not changed.
+            if (![title isEqualToString:self.statusItem.button.title]) {
+                self.statusItem.button.title = title;
+            }
         }
 
         self.previous = current;

@@ -10,7 +10,7 @@ download and upload throughput:
 ## Design
 
 - Native Objective-C and AppKit
-- Three-second sampling interval
+- Two-second sampling interval
 - No Dock icon
 - No graphs, history, updater, analytics, or background helper
 - Reads cumulative byte counters from active, non-loopback interfaces
