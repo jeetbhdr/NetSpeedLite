@@ -31,10 +31,8 @@ static NSString *RateText(double bytesPerSecond) {
     double value = MAX(0.0, bytesPerSecond);
     if (value >= 1e9) return [NSString stringWithFormat:@"%.1f GB/s", value / 1e9];
     if (value >= 1e6) return [NSString stringWithFormat:@"%.1f MB/s", value / 1e6];
-    // macOS background chatter sits at a few KB/s and would change the text
-    // (and force a costly status-item redraw) nearly every tick.
-    if (value < 1e4) return @"<10 KB/s";
-    return [NSString stringWithFormat:@"%.0f KB/s", value / 1e3];
+    if (value >= 1e3) return [NSString stringWithFormat:@"%.0f KB/s", value / 1e3];
+    return [NSString stringWithFormat:@"%.0f B/s", value];
 }
 
 @interface AppDelegate : NSObject <NSApplicationDelegate>
